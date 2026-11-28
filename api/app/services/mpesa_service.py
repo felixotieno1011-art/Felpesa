@@ -79,9 +79,18 @@ async def initiate_stk(
     req.merchant_request_id = resp.secondary_ref
     await db.commit()
     await db.refresh(req)
-    if s.payment_provider == "mock" and req.checkout_request_id:
+    if s.payment_provider == "mock" and s.mock_autocomplete and s.app_env != "prod" and req.checkout_request_id:
         asyncio.create_task(_auto_complete_mock(req.checkout_request_id, phone, req.amount))
     return req
+
+
+async def _provider_status(ref: str) -> str:
+    """'paid' | 'failed' | 'pending' | 'error'. Never raises."""
+    try:
+        return await get_provider().query_status(ref)
+    except Exception:
+        log.exception("status query failed ref=%s", ref)
+        return "error"
 
 
 async def _verified_paid(checkout_request_id: str) -> bool:
@@ -113,7 +122,13 @@ async def handle_callback(db: AsyncSession, payload: dict) -> None:
     req.result_desc = str(cb.get("ResultDesc", ""))[:255]
 
     if code != 0:
-        req.status = "cancelled" if code == 1032 else "failed"
+        # A callback alone is not proof: anyone with the URL could send "failed".
+        answer = await _provider_status(req.checkout_request_id)
+        if answer == "failed":
+            req.status = "cancelled" if code == 1032 else "failed"
+        else:
+            req.status = "needs_review"
+            req.result_desc = "Callback not confirmed by Safaricom query (failure unverified)"
         await db.commit()
         return
 

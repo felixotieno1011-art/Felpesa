@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     rate_limit_transfers_per_min: int = 5
     rate_limit_auth_per_min: int = 10
     require_pin: bool = True
+    mock_autocomplete: bool = False  # dev only: fake a paid callback
     recon_interval_seconds: int = 300  # 0 = scheduler off
     payment_provider: str = "daraja"
     withdrawal_mode: str = "simulated"  # simulated | provider
@@ -59,6 +60,12 @@ class Settings(BaseSettings):
     mpesa_callback_base_url: str = ""
     mpesa_callback_secret: str = ""
 
+    def _weak_jwt(self) -> bool:
+        s = self.jwt_secret.lower()
+        words = ("change-me", "changeme", "change_me", "example", "placeholder",
+                 "your-secret", "replace-me", "replace_me", "secret-key", "not-a-secret")
+        return len(set(self.jwt_secret)) < 12 or any(w in s for w in words)
+
     @model_validator(mode="after")
     def _prod_guard(self):
         if self.app_env != "prod":
@@ -66,6 +73,8 @@ class Settings(BaseSettings):
         bad = []
         if self.postgres_password in {"", "felpesa_dev", "password", "postgres"}:
             bad.append("POSTGRES_PASSWORD is empty or a known default")
+        if self._weak_jwt():
+            bad.append("JWT_SECRET looks like a placeholder or has too little variety")
         if not self.require_pin:
             bad.append("REQUIRE_PIN must be true")
         if self.withdrawal_mode == "simulated":

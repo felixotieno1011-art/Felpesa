@@ -81,6 +81,10 @@ async def test_stk_success_credits_once(client: AsyncClient, monkeypatch):
 async def test_stk_cancelled_by_user(client: AsyncClient, monkeypatch):
     _, wallet, token = await register_user_and_wallet(client, "+254799900601")
     checkout = await _start(client, monkeypatch, token)
+    async def _failed(_ck):
+        return {"ResultCode": "1032"}
+
+    monkeypatch.setattr(daraja, "stk_query", _failed)
     await client.post(f"/hooks/stk/{SECRET}", json=_cb(checkout, code=1032))
     assert (await _status(client, token, checkout))["status"] == "cancelled"
     assert await _balance(wallet) == Decimal("0")
