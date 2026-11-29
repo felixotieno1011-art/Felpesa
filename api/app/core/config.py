@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     rate_limit_transfers_per_min: int = 5
     rate_limit_auth_per_min: int = 10
     require_pin: bool = True
+    pin_pepper: str = "dev-pin-pepper-change-me-in-prod-env"
     mock_autocomplete: bool = False  # dev only: fake a paid callback
     recon_interval_seconds: int = 300  # 0 = scheduler off
     payment_provider: str = "daraja"
@@ -75,6 +76,8 @@ class Settings(BaseSettings):
             bad.append("POSTGRES_PASSWORD is empty or a known default")
         if self._weak_jwt():
             bad.append("JWT_SECRET looks like a placeholder or has too little variety")
+        if len(self.pin_pepper) < 32 or self.pin_pepper.startswith("dev-"):
+            bad.append("PIN_PEPPER must be a secret of 32+ characters")
         if not self.require_pin:
             bad.append("REQUIRE_PIN must be true")
         if self.withdrawal_mode == "simulated":

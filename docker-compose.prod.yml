@@ -10,6 +10,7 @@ x-api-env: &api-env
   REDIS_URL: redis://redis:6379/0
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
   REQUIRE_PIN: "true"
+  PIN_PEPPER: ${PIN_PEPPER:?set PIN_PEPPER}
   WITHDRAWAL_MODE: ${WITHDRAWAL_MODE:-provider}
   PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-daraja}
 
