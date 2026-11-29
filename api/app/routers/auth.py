@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -8,7 +9,7 @@ from app.core.auth_limits import client_ip, enforce
 from app.core.config import get_settings
 from app.core.redis import get_redis
 from app.core.security import create_access_token
-from app.deps import SessionDep
+from app.deps import CurrentUser, SessionDep
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.common import RegisterResponse
 from app.services import auth_service, refresh_service
@@ -68,7 +69,8 @@ async def login(
             detail="Invalid credentials",
         )
     token = create_access_token(subject=str(user.id), role=user.role)
-    _set_cookie(response, await refresh_service.issue(db, user.id))
+    _set_cookie(response, await refresh_service.issue(
+        db, user.id, request.headers.get("user-agent", "")[:200] or None))
     return TokenResponse(access_token=token)
 
 
@@ -97,5 +99,27 @@ async def logout(
 ) -> dict:
     if felpesa_refresh:
         await refresh_service.revoke(db, felpesa_refresh)
+    response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+@router.get("/sessions")
+async def list_sessions(
+    user: CurrentUser, db: SessionDep,
+    felpesa_refresh: Annotated[str | None, Cookie()] = None,
+) -> dict:
+    return {"items": await refresh_service.list_sessions(db, user.id, felpesa_refresh)}
+
+
+@router.delete("/sessions/{family_id}")
+async def revoke_session(family_id: uuid.UUID, user: CurrentUser, db: SessionDep) -> dict:
+    if not await refresh_service.revoke_family(db, user.id, family_id):
+        raise HTTPException(404, "Session not found")
+    return {"ok": True}
+
+
+@router.post("/sessions/revoke-all")
+async def revoke_all_sessions(response: Response, user: CurrentUser, db: SessionDep) -> dict:
+    await refresh_service.revoke_all(db, user.id)
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth";
 import { usePinStatus } from "../hooks/usePinStatus";
+import Sessions from "../components/Sessions";
 
 export default function Pin() {
   const { token } = useAuth();
@@ -39,6 +40,7 @@ export default function Pin() {
   }
 
   return (
+    <>
     <div className="card">
       <h3>{hasPin ? "Change PIN" : "Set PIN"}</h3>
       <p className="muted">A 4-digit PIN is required to send money, pay and withdraw.</p>
@@ -63,5 +65,7 @@ export default function Pin() {
         {busy ? "Saving..." : "Save PIN"}
       </button>
     </div>
+    <Sessions />
+    </>
   );
 }
