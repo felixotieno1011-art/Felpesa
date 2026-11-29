@@ -8,6 +8,8 @@
 - Provider interface, Daraja adapter, mock provider, `payment_attempts`
 - Pending withdrawals with once-only reversal, and a reconciliation job
 - Inbox, receipts, live updates over SSE and Redis
+- Session management (list, revoke one, revoke all) and a peppered PIN hash
+- Concurrency tests: simultaneous deposits, withdrawals, transfers, transfer ring
 - Ledger integrity in the database: direction CHECK and a deferred balance trigger
 - Failure callbacks verified with the provider; placeholder JWT secrets rejected in prod
 - Idempotency keys created once per payment intent in the web app
@@ -20,10 +22,7 @@
 
 ## Open, in order
 1. **Real payout adapter.** Daraja has no payout lookup here, so real payouts stay in manual review.
-2. **Session management.** List active sessions and revoke a device or all sessions (the `refresh_tokens` families make this easy).
-3. **PIN pepper.** A 4-digit PIN has 10,000 possibilities, so add an HMAC with a server-side secret kept outside the database.
 4. **Cleanup.** Purge expired and revoked `refresh_tokens` rows; set a retention policy for audit rows.
-5. **Concurrency tests.** Simultaneous deposits, simultaneous withdrawals, database disconnects.
 6. **Push notifications** for closed apps (device tokens, Web Push or FCM).
 7. **Fraud engine.** Risk scoring beyond the two current rules.
 8. **Production hardening.** TLS in front of nginx (the refresh cookie is Secure), backups, monitoring, resource limits.
