@@ -4,6 +4,7 @@ import { api, ApiError, Transaction } from "../api/client";
 import { useAuth } from "../auth";
 import PinSheet from "../components/PinSheet";
 import { usePinStatus } from "../hooks/usePinStatus";
+import { isUncertain, useIntentKey } from "../hooks/useIntentKey";
 
 type Mode = "deposit" | "withdraw";
 
@@ -15,6 +16,7 @@ export default function Money() {
   const [error, setError] = useState("");
   const [done, setDone] = useState<Transaction | null>(null);
   const hasPin = usePinStatus(token);
+  const intent = useIntentKey();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState("");
 
@@ -29,15 +31,18 @@ export default function Money() {
       const tx = await api<Transaction>(mode === "deposit" ? "/deposits" : "/withdrawals", {
         method: "POST",
         token,
-        headers: pin
-          ? { "Idempotency-Key": crypto.randomUUID(), "X-Pin": pin }
-          : { "Idempotency-Key": crypto.randomUUID() },
+        headers: {
+          "Idempotency-Key": intent.get(`${mode}|${amt}`),
+          ...(pin ? { "X-Pin": pin } : {}),
+        },
         body: JSON.stringify({ amount: amt, currency: "KES" }),
       });
+      intent.clear();
       setDone(tx);
       setPinOpen(false);
       setAmount("");
     } catch (e) {
+      if (!isUncertain(e)) intent.clear();
       const msg = e instanceof ApiError ? e.message : "Something went wrong";
       if (pin && e instanceof ApiError && (e.status === 403 || e.status === 429)) {
         setPinError(msg);

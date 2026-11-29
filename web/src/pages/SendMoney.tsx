@@ -3,6 +3,7 @@ import { api, ApiError, Transaction } from "../api/client";
 import { useAuth } from "../auth";
 import PinSheet from "../components/PinSheet";
 import { usePinStatus } from "../hooks/usePinStatus";
+import { isUncertain, useIntentKey } from "../hooks/useIntentKey";
 
 type Recipient = { name_masked: string; wallet_id: string };
 
@@ -26,6 +27,7 @@ export default function SendMoney() {
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
   const hasPin = usePinStatus(token);
+  const intent = useIntentKey();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState("");
 
@@ -69,9 +71,12 @@ export default function SendMoney() {
       const txn = await api<Transaction>("/transfers", {
         method: "POST",
         token,
-        headers: pin
-          ? { "Idempotency-Key": crypto.randomUUID(), "X-Pin": pin }
-          : { "Idempotency-Key": crypto.randomUUID() },
+        headers: {
+          "Idempotency-Key": intent.get(
+            `${recipient.wallet_id}|${Number(amount).toFixed(4)}|${description}`
+          ),
+          ...(pin ? { "X-Pin": pin } : {}),
+        },
         body: JSON.stringify({
           to_wallet_id: recipient.wallet_id,
           amount: Number(amount).toFixed(4),
@@ -79,6 +84,7 @@ export default function SendMoney() {
           description: description || null,
         }),
       });
+      intent.clear();
       setResult(txn);
       setAmount("");
       setDescription("");
@@ -86,6 +92,7 @@ export default function SendMoney() {
       setPhone("");
       setPinOpen(false);
     } catch (err) {
+      if (!isUncertain(err)) intent.clear();
       const msg = err instanceof Error ? err.message : "Transfer failed";
       if (pin && err instanceof ApiError && (err.status === 403 || err.status === 429)) {
         setPinError(msg);

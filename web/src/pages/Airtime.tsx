@@ -3,6 +3,7 @@ import { api, ApiError, Transaction } from "../api/client";
 import { useAuth } from "../auth";
 import PinSheet from "../components/PinSheet";
 import { usePinStatus } from "../hooks/usePinStatus";
+import { isUncertain, useIntentKey } from "../hooks/useIntentKey";
 
 function normalizePhone(raw: string): string {
   const p = raw.replace(/[\s-]/g, "");
@@ -15,6 +16,7 @@ function normalizePhone(raw: string): string {
 export default function Airtime() {
   const { token } = useAuth();
   const hasPin = usePinStatus(token);
+  const intent = useIntentKey();
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,18 +34,20 @@ export default function Airtime() {
     setError("");
     setPinError("");
     try {
-      const idem = crypto.randomUUID();
+      const idem = intent.get(`${to}|${amt.toFixed(4)}`);
       const tx = await api<Transaction>("/airtime", {
         method: "POST",
         token,
         headers: pin ? { "Idempotency-Key": idem, "X-Pin": pin } : { "Idempotency-Key": idem },
         body: JSON.stringify({ phone: to, amount: amt.toFixed(4), currency: "KES" }),
       });
+      intent.clear();
       setDone(tx);
       setPinOpen(false);
       setAmount("");
       setPhone("");
     } catch (e) {
+      if (!isUncertain(e)) intent.clear();
       const msg = e instanceof ApiError ? e.message : "Something went wrong";
       if (pin && e instanceof ApiError && (e.status === 403 || e.status === 429)) {
         setPinError(msg);
