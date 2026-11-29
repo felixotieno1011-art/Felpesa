@@ -8,6 +8,9 @@
 - Provider interface, Daraja adapter, mock provider, `payment_attempts`
 - Pending withdrawals with once-only reversal, and a reconciliation job
 - Inbox, receipts, live updates over SSE and Redis
+- Ledger integrity in the database: direction CHECK and a deferred balance trigger
+- Failure callbacks verified with the provider; placeholder JWT secrets rejected in prod
+- Idempotency keys created once per payment intent in the web app
 - Production compose: non-root images, migrations as a step, startup guard, pinned lock file
 - Refresh tokens in an HttpOnly cookie with rotation and reuse detection; access token in memory only
 - Scheduled payment reconciliation with a Redis lock; crash-gap retry for unsent withdrawals
@@ -17,16 +20,14 @@
 
 ## Open, in order
 1. **Real payout adapter.** Daraja has no payout lookup here, so real payouts stay in manual review.
-2. **Scheduled worker** for reconciliation. Today an admin calls the endpoint.
-3. **Crash gap.** A withdrawal debited with no payout attempt is only reported, not retried.
-4. **Pending-withdrawal wording.** The inbox still says "withdrawn" before the provider confirms.
-8. **Push notifications** for closed apps (device tokens, Web Push or FCM).
-9. **Operations.** A production compose file (no `--reload`), migrations as a deploy step, a locked dependency set.
-10. **Fraud engine.** Risk scoring beyond the two current rules.
-
-12. **Cleanup.** Purge expired and revoked `refresh_tokens` rows.
-
-13. **Production hardening still open:** TLS in front of nginx (the refresh cookie is Secure), database backups, log shipping and monitoring, container resource limits.
+2. **Session management.** List active sessions and revoke a device or all sessions (the `refresh_tokens` families make this easy).
+3. **PIN pepper.** A 4-digit PIN has 10,000 possibilities, so add an HMAC with a server-side secret kept outside the database.
+4. **Cleanup.** Purge expired and revoked `refresh_tokens` rows; set a retention policy for audit rows.
+5. **Concurrency tests.** Simultaneous deposits, simultaneous withdrawals, database disconnects.
+6. **Push notifications** for closed apps (device tokens, Web Push or FCM).
+7. **Fraud engine.** Risk scoring beyond the two current rules.
+8. **Production hardening.** TLS in front of nginx (the refresh cookie is Secure), backups, monitoring, resource limits.
+9. **Settlement reconciliation** against real provider records, once a provider exists.
 
 ## Before any real money
 - Find a licensed payment partner and get written terms (safeguarding, settlement, fees).
