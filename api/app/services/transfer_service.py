@@ -169,7 +169,13 @@ async def _execute_transfer(
             raise InsufficientFunds(f"Balance {from_w.balance} < amount {amount}")
 
         # ---- Fraud evaluation (flag, not block) ----
-        flag = await fraud_service.evaluate(db, user_id=initiated_by, amount=amount)
+        from app.core.redis import get_redis_client
+        try:
+            pin_locked = int(await get_redis_client().get(f"pinfail:{initiated_by}") or 0) >= 3
+        except Exception:  # Redis hiccup must never block a payment
+            pin_locked = False
+        flag = await fraud_service.evaluate(
+            db, user_id=initiated_by, amount=amount, to_wallet_id=to_w.id, pin_locked=pin_locked)
 
         txn = Transaction(
             idempotency_key=idempotency_key,
@@ -183,6 +189,8 @@ async def _execute_transfer(
             description=description,
             flagged_fraud=flag.flagged,
             fraud_reason=flag.reason,
+            risk_score=flag.score,
+            risk_signals=",".join(flag.signals)[:300] or None,
         )
         db.add(txn)
         await db.flush()

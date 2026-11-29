@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +48,10 @@ class Transaction(Base, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     flagged_fraud: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     fraud_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    risk_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    risk_signals: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     ledger_entries: Mapped[list["LedgerEntry"]] = relationship(back_populates="transaction")  # noqa: F821

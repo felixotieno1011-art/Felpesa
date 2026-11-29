@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     fraud_amount_threshold: int = 50_000
     fraud_rapid_window_seconds: int = 60
     fraud_rapid_max_transfers: int = 3
+    fraud_flag_score: int = 40
 
     # ---- daraja (sandbox only) ----
     mpesa_env: str = "sandbox"
