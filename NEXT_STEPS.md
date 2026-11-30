@@ -8,6 +8,8 @@
 - Provider interface, Daraja adapter, mock provider, `payment_attempts`
 - Pending withdrawals with once-only reversal, and a reconciliation job
 - Inbox, receipts, live updates over SSE and Redis
+- Fraud scoring (velocity, amount, new recipient, unusual amount, PIN lockout, new session) with an admin review API
+- Session id in the access token: instant revocation of removed devices
 - Session management (list, revoke one, revoke all) and a peppered PIN hash
 - Concurrency tests: simultaneous deposits, withdrawals, transfers, transfer ring
 - Ledger integrity in the database: direction CHECK and a deferred balance trigger
@@ -27,6 +29,8 @@
 7. **Fraud engine.** Risk scoring beyond the two current rules.
 8. **Production hardening.** TLS in front of nginx (the refresh cookie is Secure), backups, monitoring, resource limits.
 9. **Settlement reconciliation** against real provider records, once a provider exists.
+
+14. **Fraud follow-ups:** an admin UI for the flagged list, and a real device fingerprint (the current signal is session age only).
 
 ## Before any real money
 - Find a licensed payment partner and get written terms (safeguarding, settlement, fees).
