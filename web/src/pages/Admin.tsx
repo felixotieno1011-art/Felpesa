@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, Paginated } from "../api/client";
 import { useAuth } from "../auth";
+import FlaggedTransfers from "../components/FlaggedTransfers";
 
 type Reconciliation = {
   ok: boolean;
@@ -95,6 +96,8 @@ export default function Admin() {
           </div>
         )}
       </div>
+
+      <FlaggedTransfers />
 
       {error && <div className="error">{error}</div>}
     </div>
