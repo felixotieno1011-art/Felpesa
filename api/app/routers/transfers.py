@@ -6,7 +6,7 @@ from redis.asyncio import Redis
 from app.core.config import get_settings
 from app.core.rate_limit import RateLimitExceeded, check_rate_limit
 from app.core.redis import get_redis
-from app.deps import CurrentUser, SessionDep
+from app.deps import CurrentUser, SessionDep, SessionIdDep
 from app.pin_dep import require_pin
 from app.schemas.transaction import TransactionOut, TransferRequest
 from app.services import transfer_service, wallet_service
@@ -27,6 +27,7 @@ async def create_transfer(
     db: SessionDep,
     redis_client: RedisDep,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64)],
+    sid: SessionIdDep,
 ) -> TransactionOut:
     # ---- Rate limit BEFORE any business logic ----
     try:
@@ -58,6 +59,7 @@ async def create_transfer(
             currency=payload.currency,
             idempotency_key=idempotency_key,
             description=payload.description,
+            session_id=sid,
         )
     except (transfer_service.SystemWalletNotAllowed, transfer_service.NotWalletOwner):
         raise HTTPException(status_code=403, detail="Not allowed")

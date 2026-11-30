@@ -22,7 +22,7 @@ def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
-def create_access_token(subject: str, role: str) -> str:
+def create_access_token(subject: str, role: str, sid: str | None = None) -> str:
     """JWT access token. `sub` = user id, `role` = claims for authz."""
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
@@ -32,6 +32,8 @@ def create_access_token(subject: str, role: str) -> str:
         "exp": int((now + timedelta(minutes=settings.access_token_ttl_min)).timestamp()),
         "type": "access",
     }
+    if sid:
+        payload["sid"] = sid
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 

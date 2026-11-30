@@ -1,5 +1,6 @@
 """Rotating refresh tokens. A reused (already rotated) token revokes the whole session."""
 import hashlib
+import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -9,11 +10,33 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
 from app.core.config import get_settings
+from app.core.redis import get_redis_client
 from app.models import RefreshToken, User
 
 
 class InvalidRefresh(Exception):
     pass
+
+
+log = logging.getLogger(__name__)
+
+
+async def mark_revoked(family_ids) -> None:
+    """Make revoked sessions' access tokens fail immediately (marker outlives the token)."""
+    ids = [f for f in family_ids if f]
+    if not ids:
+        return
+    ttl = get_settings().access_token_ttl_min * 60 + 60
+    try:
+        r = get_redis_client()
+        for f in ids:
+            await r.set(f"revoked:sid:{f}", "1", ex=ttl)
+    except Exception:
+        log.warning("could not write revocation marker for %d session(s)", len(ids))
+
+
+async def family_of(db: AsyncSession, raw: str):
+    return await db.scalar(select(RefreshToken.family_id).where(RefreshToken.token_hash == _hash(raw)))
 
 
 def _hash(raw: str) -> str:
@@ -58,6 +81,7 @@ async def rotate(db: AsyncSession, raw: str) -> tuple[User, str]:
         await audit(db, actor_id=user_id, action="auth.refresh_reuse", entity_type="user",
                     entity_id=user_id, metadata={"family_id": str(family_id)})
         await db.commit()
+        await mark_revoked([family_id])
         raise InvalidRefresh
     user = await db.get(User, user_id)
     if user is None or not user.is_active:
@@ -78,6 +102,7 @@ async def revoke(db: AsyncSession, raw: str) -> None:
         RefreshToken.family_id == row.family_id, RefreshToken.revoked_at.is_(None)
     ).values(revoked_at=datetime.now(UTC)))
     await db.commit()
+    await mark_revoked([row.family_id])
 
 
 async def list_sessions(db: AsyncSession, user_id: uuid.UUID, current_raw: str | None) -> list[dict]:
@@ -107,13 +132,18 @@ async def revoke_family(db: AsyncSession, user_id: uuid.UUID, family_id: uuid.UU
         await audit(db, actor_id=user_id, action="auth.session_revoked", entity_type="user",
                     entity_id=user_id, metadata={"family_id": str(family_id)})
     await db.commit()
+    if res.rowcount:
+        await mark_revoked([family_id])
     return bool(res.rowcount)
 
 
 async def revoke_all(db: AsyncSession, user_id: uuid.UUID) -> None:
+    fams = list((await db.scalars(select(RefreshToken.family_id).where(
+        RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)).distinct())).all())
     await db.execute(update(RefreshToken).where(
         RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
     ).values(revoked_at=datetime.now(UTC)))
     await audit(db, actor_id=user_id, action="auth.sessions_revoked_all", entity_type="user",
                 entity_id=user_id, metadata={})
     await db.commit()
+    await mark_revoked(fams)

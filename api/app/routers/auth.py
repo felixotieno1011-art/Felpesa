@@ -68,10 +68,12 @@ async def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
         )
-    token = create_access_token(subject=str(user.id), role=user.role)
-    _set_cookie(response, await refresh_service.issue(
-        db, user.id, request.headers.get("user-agent", "")[:200] or None))
-    return TokenResponse(access_token=token)
+    raw = await refresh_service.issue(
+        db, user.id, request.headers.get("user-agent", "")[:200] or None)
+    sid = await refresh_service.family_of(db, raw)
+    _set_cookie(response, raw)
+    return TokenResponse(access_token=create_access_token(
+        subject=str(user.id), role=user.role, sid=str(sid)))
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -89,7 +91,9 @@ async def refresh(
         bad.delete_cookie(COOKIE, path="/")
         return bad
     _set_cookie(response, new_raw)
-    return TokenResponse(access_token=create_access_token(subject=str(user.id), role=user.role))
+    sid = await refresh_service.family_of(db, new_raw)
+    return TokenResponse(access_token=create_access_token(
+        subject=str(user.id), role=user.role, sid=str(sid)))
 
 
 @router.post("/logout")

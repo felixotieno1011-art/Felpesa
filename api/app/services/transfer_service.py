@@ -77,6 +77,7 @@ async def _execute_transfer(
     idempotency_key: str,
     description: str | None = None,
     txn_type: str = "transfer",
+    session_id=None,
 ) -> Transaction:
     """Execute a transfer atomically. Returns the transaction (new or replayed).
 
@@ -175,7 +176,8 @@ async def _execute_transfer(
         except Exception:  # Redis hiccup must never block a payment
             pin_locked = False
         flag = await fraud_service.evaluate(
-            db, user_id=initiated_by, amount=amount, to_wallet_id=to_w.id, pin_locked=pin_locked)
+            db, user_id=initiated_by, amount=amount, to_wallet_id=to_w.id,
+            pin_locked=pin_locked, session_id=session_id)
 
         txn = Transaction(
             idempotency_key=idempotency_key,

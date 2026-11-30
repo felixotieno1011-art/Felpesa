@@ -31,7 +31,7 @@ export default function Sessions() {
   return (
     <div className="card">
       <h3>Devices</h3>
-      <p className="muted">Where you're signed in. A removed device is signed out within about 15 minutes.</p>
+      <p className="muted">Where you're signed in. A removed device is signed out immediately.</p>
       {error && <div className="error">{error}</div>}
       {items.map((s) => (
         <div className="row" key={s.id}>

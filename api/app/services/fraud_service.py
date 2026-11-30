@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import Transaction
+from app.models import RefreshToken, Transaction
 
 @dataclass
 class FlagResult:
@@ -34,6 +34,7 @@ async def evaluate(
     amount: Decimal,
     to_wallet_id=None,
     pin_locked: bool = False,
+    session_id=None,
 ) -> FlagResult:
     """Score a transfer. Flag at FRAUD_FLAG_SCORE or more. Never blocks."""
     s = get_settings()
@@ -74,6 +75,13 @@ async def evaluate(
     if pin_locked:
         score += 25
         signals.append("recent_pin_lockout")
+
+    if session_id is not None and n and n >= 3:
+        born = await db.scalar(select(func.min(RefreshToken.created_at)).where(
+            RefreshToken.family_id == session_id))
+        if born is not None and datetime.now(UTC) - born < timedelta(hours=1):
+            score += 20
+            signals.append("new_session")
 
     flagged = score >= s.fraud_flag_score
     if flagged and reason is None:
