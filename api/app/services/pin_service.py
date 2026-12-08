@@ -64,17 +64,23 @@ async def verify_pin(redis_client: Redis, user: User, pin: str | None) -> bool |
             raise PinRequired
         return
     key = _key(user.id)
-    fails = int(await redis_client.get(key) or 0)
-    if fails >= MAX_ATTEMPTS:
-        raise PinLocked(max(1, int(await redis_client.ttl(key))))
     if not pin:
         raise PinRequired
+    # Reserve an attempt atomically BEFORE the slow bcrypt check,
+    # so parallel guesses can't all slip under the limit.
+    count = await redis_client.incr(key)
+    if count == 1:
+        await redis_client.expire(key, LOCK_SECONDS)
+    if count > MAX_ATTEMPTS:
+        ttl = int(await redis_client.ttl(key))
+        if ttl < 0:
+            await redis_client.expire(key, LOCK_SECONDS)
+            ttl = LOCK_SECONDS
+        raise PinLocked(max(1, ttl))
     ok, legacy = _check_pin(pin, user.pin_hash)
     if not ok:
-        count = await redis_client.incr(key)
-        if count == 1 or count >= MAX_ATTEMPTS:
-            await redis_client.expire(key, LOCK_SECONDS)
         if count >= MAX_ATTEMPTS:
+            await redis_client.expire(key, LOCK_SECONDS)
             raise PinLocked(LOCK_SECONDS)
         raise PinInvalid
     await redis_client.delete(key)
