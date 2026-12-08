@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { refreshAccessToken } from "../api/client";
 
 /** Holds a stream open to the API and calls onEvent when something changes. Reconnects with backoff. */
 export function useLiveEvents(token: string | null | undefined, onEvent: () => void) {
@@ -9,6 +10,8 @@ export function useLiveEvents(token: string | null | undefined, onEvent: () => v
     if (!token) return;
     let stop = false;
     let ctrl: AbortController | null = null;
+    let tok = token as string;
+    let retried401 = false;
 
     async function run() {
       let delay = 1000;
@@ -16,15 +19,23 @@ export function useLiveEvents(token: string | null | undefined, onEvent: () => v
         ctrl = new AbortController();
         try {
           const res = await fetch("/api/notifications/stream", {
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${tok}` },
             signal: ctrl.signal,
           });
           if (res.status === 401) {
-            window.dispatchEvent(new Event("felpesa-unauthorized"));
-            return;
+            const fresh = retried401 ? null : await refreshAccessToken();
+            if (stop) return;
+            if (!fresh) {
+              window.dispatchEvent(new Event("felpesa-unauthorized"));
+              return;
+            }
+            tok = fresh;
+            retried401 = true;
+            continue;
           }
           if (res.ok && res.body) {
             delay = 1000;
+            retried401 = false;
             const reader = res.body.getReader();
             const dec = new TextDecoder();
             let buf = "";

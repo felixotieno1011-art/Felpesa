@@ -73,9 +73,6 @@ export async function api<T>(
     if (res.status === 401 && options.token) {
       window.dispatchEvent(new Event("felpesa-unauthorized"));
     }
-    if (res.status === 401 && options.token) {
-      window.dispatchEvent(new Event("felpesa-unauthorized"));
-    }
     throw new ApiError(res.status, msg, body);
   }
   return body as T;
