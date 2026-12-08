@@ -141,3 +141,28 @@ async def test_failed_push_leaves_failed_record(client: AsyncClient, monkeypatch
     r = await client.post("/mpesa/stk", headers=_bearer(token),
                           json={"phone": "+254708374149", "amount": 50})
     assert r.status_code == 502
+
+
+async def test_stk_rejects_non_test_number_in_sandbox(client: AsyncClient, monkeypatch):
+    _, _, token = await register_user_and_wallet(client, "+254799900497")
+    s = get_settings()
+    called = []
+
+    async def fake_stk(**kw):
+        called.append(kw)
+        return {"MerchantRequestID": "mr1", "CheckoutRequestID": "ws_CO_x", "ResponseCode": "0"}
+
+    monkeypatch.setattr(daraja, "stk_push", fake_stk)
+    monkeypatch.setattr(daraja, "is_configured", lambda: True)
+    monkeypatch.setattr(s, "mpesa_env", "sandbox")
+    r = await client.post("/mpesa/stk", headers=_bearer(token),
+                          json={"phone": "+254712345678", "amount": 100})
+    assert r.status_code == 400, r.text
+    assert called == []  # Safaricom was never contacted
+
+
+async def test_stk_allows_daraja_test_number_in_sandbox(client: AsyncClient, monkeypatch):
+    _, _, token = await register_user_and_wallet(client, "+254799900498")
+    s = get_settings()
+    monkeypatch.setattr(s, "mpesa_env", "sandbox")
+    await _start(client, monkeypatch, token, 100)

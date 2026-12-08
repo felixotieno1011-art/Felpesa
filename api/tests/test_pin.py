@@ -115,3 +115,52 @@ async def test_withdrawal_needs_pin_but_deposit_does_not(client: AsyncClient):
     assert r.status_code == 403
     r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"), json=body)
     assert r.status_code == 201, r.text
+
+
+async def test_parallel_wrong_pins_cannot_beat_lockout(client: AsyncClient):
+    import asyncio
+
+    _, b_wallet, token = await _setup(client, "+254799900490", "+254799900491")
+    assert (await _set(client, token, "2468")).status_code == 200
+
+    rs = await asyncio.gather(*[
+        client.post("/transfers", headers=_tx_headers(token, "1357"), json=_transfer_body(b_wallet))
+        for _ in range(10)
+    ])
+    codes = [r.status_code for r in rs]
+    assert set(codes) <= {403, 429}, codes
+    # Only the attempts that reserved a slot before the lock can reach the PIN check.
+    assert codes.count(403) <= 2, codes
+
+    # Locked now: even the correct PIN is refused.
+    r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
+    assert r.status_code == 429
+
+
+async def test_three_wrong_pins_lock_sequentially(client: AsyncClient):
+    _, b_wallet, token = await _setup(client, "+254799900492", "+254799900493")
+    assert (await _set(client, token, "2468")).status_code == 200
+
+    codes = []
+    for _ in range(3):
+        r = await client.post("/transfers", headers=_tx_headers(token, "1357"), json=_transfer_body(b_wallet))
+        codes.append(r.status_code)
+    assert codes == [403, 403, 429]
+
+    r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
+    assert r.status_code == 429
+
+
+async def test_correct_pin_resets_failure_counter(client: AsyncClient):
+    _, b_wallet, token = await _setup(client, "+254799900494", "+254799900495")
+    assert (await _set(client, token, "2468")).status_code == 200
+
+    r = await client.post("/transfers", headers=_tx_headers(token, "1357"), json=_transfer_body(b_wallet))
+    assert r.status_code == 403
+    r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
+    assert r.status_code == 201
+
+    # Counter was cleared, so two more wrong guesses are still plain 403s, not a lock.
+    for _ in range(2):
+        r = await client.post("/transfers", headers=_tx_headers(token, "1357"), json=_transfer_body(b_wallet))
+        assert r.status_code == 403
