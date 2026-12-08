@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
 
 from app.core.audit import audit
-from app.models import Transaction
+from app.models import MpesaRequest, Transaction
 
 from app.deps import AdminUser, SessionDep
 from app.services.payment_recon_service import run_reconciliation
@@ -21,6 +21,24 @@ async def reconcile_payments(
 ) -> dict:
     """Re-check stuck payment attempts against the provider. Safe to run repeatedly."""
     return await run_reconciliation(db, min_age_seconds=min_age_seconds)
+
+
+@router.get("/payments/needs-review")
+async def payments_needs_review(
+    admin: AdminUser, db: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> dict:
+    """Payment attempts a human must look at. No provider id = timed-out push."""
+    rows = (await db.scalars(
+        select(MpesaRequest).where(MpesaRequest.status == "needs_review")
+        .order_by(MpesaRequest.created_at.desc()).limit(limit))).all()
+    return {"items": [{
+        "id": str(r.id), "kind": r.kind, "user_id": str(r.user_id),
+        "phone": r.phone, "amount": str(r.amount), "reason": r.result_desc,
+        "checkout_request_id": r.checkout_request_id,
+        "no_provider_id": r.checkout_request_id is None,
+        "mpesa_receipt": r.mpesa_receipt, "created_at": r.created_at.isoformat(),
+    } for r in rows]}
 
 
 @router.get("/flagged")

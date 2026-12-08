@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -103,6 +104,47 @@ async def _verified_paid(checkout_request_id: str) -> bool:
     return status == "paid"
 
 
+async def _adopt_orphan_callback(db: AsyncSession, cb: dict) -> bool:
+    # A timed-out STK push is saved as needs_review with no checkout id. If Safaricom's
+    # callback later arrives for an unknown id, attach it to the single matching orphan,
+    # but only once Safaricom's own query confirms the payment.
+    checkout = cb.get("CheckoutRequestID")
+    if not checkout or int(cb.get("ResultCode", -1)) != 0:
+        return False
+    items = {i.get("Name"): i.get("Value") for i in (cb.get("CallbackMetadata") or {}).get("Item", [])}
+    if not items.get("PhoneNumber") or items.get("Amount") is None:
+        return False
+    phone = "+" + str(items["PhoneNumber"]).lstrip("+")
+    paid = Decimal(str(items["Amount"]))
+    cutoff = datetime.now(UTC) - timedelta(minutes=30)
+    cond = [
+        MpesaRequest.kind == "collection",
+        MpesaRequest.status == "needs_review",
+        MpesaRequest.checkout_request_id.is_(None),
+        MpesaRequest.phone == phone,
+        MpesaRequest.amount == paid,
+        MpesaRequest.created_at >= cutoff,
+    ]
+    rows = (await db.scalars(select(MpesaRequest).where(*cond))).all()
+    await db.rollback()
+    if len(rows) != 1:
+        log.warning("orphan callback %s: %d candidate rows, left for manual review", checkout, len(rows))
+        return False
+    if not await _verified_paid(checkout):
+        return False
+    att = await db.scalar(
+        select(MpesaRequest).where(MpesaRequest.id == rows[0].id, *cond)
+        .with_for_update().execution_options(populate_existing=True))
+    if att is None:
+        await db.rollback()
+        return False
+    att.checkout_request_id = checkout
+    att.status = "pending"
+    att.result_desc = "Adopted from callback after timeout"
+    await db.commit()
+    return True
+
+
 async def handle_callback(db: AsyncSession, payload: dict) -> None:
     """Idempotent: only a 'pending' request is ever acted on."""
     cb = (payload.get("Body") or {}).get("stkCallback")
@@ -113,7 +155,12 @@ async def handle_callback(db: AsyncSession, payload: dict) -> None:
         .where(MpesaRequest.checkout_request_id == cb.get("CheckoutRequestID"))
         .with_for_update()
     )
-    if req is None or req.status != "pending":
+    if req is None:
+        await db.rollback()
+        if await _adopt_orphan_callback(db, cb):
+            await handle_callback(db, payload)
+        return
+    if req.status != "pending":
         await db.rollback()
         return
 

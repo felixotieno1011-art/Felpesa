@@ -17,8 +17,11 @@ OPEN = ("pending", "needs_review")
 
 async def reconcile_collection(db: AsyncSession, attempt_id: uuid.UUID) -> str:
     att = await db.get(MpesaRequest, attempt_id)
-    if att is None or att.kind != "collection" or not att.checkout_request_id:
+    if att is None or att.kind != "collection":
         return "skipped"
+    if not att.checkout_request_id:
+        # Timed-out push with no provider id: nothing to query, so a human must look.
+        return "manual" if att.status == "needs_review" else "skipped"
     if att.status not in OPEN:
         return "skipped"
     # needs_review for other reasons (amount mismatch, deposit error) is for a human.
