@@ -70,6 +70,17 @@ async def create_withdrawal(
     if wallet is None:
         raise HTTPException(404, "Wallet not found")
     if get_settings().withdrawal_mode == "provider":
+        from app.payments.interfaces import PaymentProvider
+        from app.payments.registry import get_provider
+        try:
+            prov = get_provider()
+            can_pay = (getattr(type(prov), "initiate_payout", None)
+                       is not getattr(PaymentProvider, "initiate_payout", None))
+        except Exception:
+            can_pay = False
+        if not can_pay:
+            # Refuse before any funds are held, instead of failing and reversing.
+            raise HTTPException(503, "Withdrawals are not available right now")
         try:
             txn = await withdrawal_service.request_withdrawal(
                 db, user=user, wallet=wallet, amount=payload.amount,

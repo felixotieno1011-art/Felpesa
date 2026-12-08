@@ -164,3 +164,16 @@ async def test_correct_pin_resets_failure_counter(client: AsyncClient):
     for _ in range(2):
         r = await client.post("/transfers", headers=_tx_headers(token, "1357"), json=_transfer_body(b_wallet))
         assert r.status_code == 403
+
+
+async def test_withdrawal_503_when_provider_cannot_pay_out(client: AsyncClient, monkeypatch):
+    from app.core.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "withdrawal_mode", "provider")
+    monkeypatch.setattr(s, "payment_provider", "daraja")
+    _, wallet, token = await register_user_and_wallet(client, "+254799900499")
+    await fund_wallet(wallet, "1000.0000")
+    assert (await _set(client, token, "2468")).status_code == 200
+    r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
+                          json={"amount": "100.0000", "currency": "KES"})
+    assert r.status_code == 503, r.text
