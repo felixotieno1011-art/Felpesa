@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     fraud_rapid_window_seconds: int = 60
     fraud_rapid_max_transfers: int = 3
     fraud_flag_score: int = 40
+    withdrawal_rate_limit_per_min: int = 3
+    withdrawal_daily_limit: int = 150_000  # KES per user per Nairobi day, 0 = off
+    withdrawal_rate_limit_per_min: int = 3
+    withdrawal_daily_limit: int = 150_000  # KES per user per Nairobi day, 0 = off
 
     # ---- daraja (sandbox only) ----
     mpesa_env: str = "sandbox"

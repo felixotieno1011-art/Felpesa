@@ -188,3 +188,31 @@ async def test_reserved_idempotency_key_prefixes_rejected(client: AsyncClient):
         assert r.status_code == 422, (key, r.text)
     r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
     assert r.status_code == 201, r.text
+
+
+async def test_withdrawal_rate_limited(client: AsyncClient, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "withdrawal_rate_limit_per_min", 2)
+    _, wallet, token = await register_user_and_wallet(client, "+254799900470")
+    await fund_wallet(wallet, "1000.0000")
+    assert (await _set(client, token, "2468")).status_code == 200
+    codes = []
+    for _ in range(3):
+        r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
+                              json={"amount": "10.0000", "currency": "KES"})
+        codes.append(r.status_code)
+    assert codes == [201, 201, 429], codes
+
+
+async def test_withdrawal_daily_limit(client: AsyncClient, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "withdrawal_daily_limit", 50)
+    _, wallet, token = await register_user_and_wallet(client, "+254799900471")
+    await fund_wallet(wallet, "1000.0000")
+    assert (await _set(client, token, "2468")).status_code == 200
+    r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
+                          json={"amount": "30.0000", "currency": "KES"})
+    assert r.status_code == 201, r.text
+    r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
+                          json={"amount": "30.0000", "currency": "KES"})
+    assert r.status_code == 422 and "Daily" in r.text, r.text

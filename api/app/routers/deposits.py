@@ -6,6 +6,7 @@ from app.idem_key import IdemKey
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
+from app.pin_dep import RedisDep
 from app.deps import CurrentUser, SessionDep
 from app.pin_dep import require_pin
 from app.schemas.transaction import TransactionOut
@@ -65,11 +66,38 @@ async def create_withdrawal(
     payload: WithdrawalRequest,
     user: CurrentUser,
     db: SessionDep,
+    redis_client: RedisDep,
     idempotency_key: IdemKey,
 ) -> TransactionOut:
     wallet = await wallet_service.get_wallet_for_user(db, user_id=user.id)
     if wallet is None:
         raise HTTPException(404, "Wallet not found")
+    from datetime import datetime
+    from decimal import Decimal as _D
+    from zoneinfo import ZoneInfo
+
+    from sqlalchemy import func, select
+
+    from app.core.rate_limit import RateLimitExceeded, check_rate_limit
+    from app.models import Transaction
+
+    cfg = get_settings()
+    try:
+        await check_rate_limit(redis_client, scope="withdraw", identity=user.id,
+                               limit=cfg.withdrawal_rate_limit_per_min)
+    except RateLimitExceeded as e:
+        raise HTTPException(429, "Too many withdrawals. Try again shortly.",
+                            headers={"Retry-After": str(e.retry_after)})
+    if cfg.withdrawal_daily_limit > 0:
+        day_start = datetime.now(ZoneInfo("Africa/Nairobi")).replace(
+            hour=0, minute=0, second=0, microsecond=0)
+        used = await db.scalar(
+            select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+                Transaction.initiated_by == user.id, Transaction.type == "withdrawal",
+                Transaction.status.in_(("pending", "completed")),
+                Transaction.created_at >= day_start))
+        if _D(str(used)) + _D(str(payload.amount)) > _D(cfg.withdrawal_daily_limit):
+            raise HTTPException(422, "Daily withdrawal limit reached")
     if get_settings().withdrawal_mode == "provider":
         from app.payments.interfaces import PaymentProvider
         from app.payments.registry import get_provider
