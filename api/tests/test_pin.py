@@ -177,3 +177,14 @@ async def test_withdrawal_503_when_provider_cannot_pay_out(client: AsyncClient, 
     r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
                           json={"amount": "100.0000", "currency": "KES"})
     assert r.status_code == 503, r.text
+
+
+async def test_reserved_idempotency_key_prefixes_rejected(client: AsyncClient):
+    _, b_wallet, token = await _setup(client, "+254799900480", "+254799900481")
+    assert (await _set(client, token, "2468")).status_code == 200
+    for key in ("rev-123", "ws_CO_abc"):
+        h = {**_bearer(token), "Idempotency-Key": key, "X-Pin": "2468"}
+        r = await client.post("/transfers", headers=h, json=_transfer_body(b_wallet))
+        assert r.status_code == 422, (key, r.text)
+    r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
+    assert r.status_code == 201, r.text

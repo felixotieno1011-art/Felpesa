@@ -2,6 +2,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from app.idem_key import IdemKey
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
@@ -16,7 +17,6 @@ from app.services import message_service, payment_service, transfer_service, wal
 router = APIRouter(prefix="/payments", tags=["payments"])
 settings = get_settings()
 RedisDep = Annotated[Redis, Depends(get_redis)]
-IdemKey = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64)]
 
 
 class PayRequest(BaseModel):

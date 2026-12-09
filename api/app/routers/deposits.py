@@ -2,6 +2,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from app.idem_key import IdemKey
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
@@ -35,7 +36,7 @@ async def create_deposit(
     payload: DepositRequest,
     user: CurrentUser,
     db: SessionDep,
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64)],
+    idempotency_key: IdemKey,
 ) -> TransactionOut:
     wallet = await wallet_service.get_wallet_for_user(db, user_id=user.id)
     if wallet is None:
@@ -64,7 +65,7 @@ async def create_withdrawal(
     payload: WithdrawalRequest,
     user: CurrentUser,
     db: SessionDep,
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64)],
+    idempotency_key: IdemKey,
 ) -> TransactionOut:
     wallet = await wallet_service.get_wallet_for_user(db, user_id=user.id)
     if wallet is None:
