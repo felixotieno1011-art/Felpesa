@@ -63,3 +63,23 @@ async def test_cannot_revoke_someone_elses_session(client):
     victim = (await client.get("/auth/sessions", headers=_h(t1, raw1))).json()["items"][0]["id"]
     assert (await client.delete(f"/auth/sessions/{victim}", headers=_h(t3))).status_code == 404
     assert (await _refresh(client, raw1)).status_code == 200
+
+
+async def test_stream_ends_after_session_revoked(client):
+    import asyncio
+
+    (t1, raw1), (t2, raw2) = await _logins(client, "+254799902410")
+    items = (await client.get("/auth/sessions", headers=_h(t2, raw2))).json()["items"]
+    phone_id = next(i["id"] for i in items if i["user_agent"] == "TestPhone/1")
+
+    async def read_stream():
+        async with client.stream("GET", "/notifications/stream", headers=_h(t1)) as r:
+            assert r.status_code == 200
+            async for _ in r.aiter_lines():
+                pass  # returns only when the server closes the stream
+
+    task = asyncio.create_task(read_stream())
+    await asyncio.sleep(1)
+    assert not task.done()  # stream is open
+    assert (await client.delete(f"/auth/sessions/{phone_id}", headers=_h(t2))).status_code == 200
+    await asyncio.wait_for(task, timeout=25)  # recheck runs within ~15s
