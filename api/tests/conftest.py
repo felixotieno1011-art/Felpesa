@@ -4,6 +4,7 @@ _os.environ["RECON_INTERVAL_SECONDS"] = "0"
 _os.environ["PAYMENT_PROVIDER"] = "daraja"
 _os.environ["WITHDRAWAL_MODE"] = "simulated"
 _os.environ.setdefault("RATE_LIMIT_AUTH_PER_MIN", "100000")
+_os.environ.setdefault("BCRYPT_ROUNDS", "4")
 
 # Force an isolated test database and Redis DB, whatever the environment says.
 import re as _re

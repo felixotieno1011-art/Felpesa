@@ -11,7 +11,13 @@ settings = get_settings()
 
 # bcrypt cost 12 = ~250ms per hash. Slow enough to make brute force expensive,
 # fast enough to not feel broken in dev. Standard for a wallet service.
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+import os as _os
+
+# Tests set BCRYPT_ROUNDS=4 for speed. Unset (prod, dev) keeps the default cost of 12.
+pwd_context = CryptContext(
+    schemes=["bcrypt"], deprecated="auto",
+    bcrypt__rounds=int(_os.environ.get("BCRYPT_ROUNDS", "12")),
+)
 
 
 def hash_password(plain: str) -> str:
