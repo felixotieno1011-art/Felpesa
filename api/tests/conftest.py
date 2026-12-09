@@ -92,6 +92,9 @@ async def purge_test_users() -> None:
         )
         if not user_ids:
             return
+        from sqlalchemy import text as _text
+        # Transaction-local: lets the append-only trigger allow DELETE for test cleanup only.
+        await db.execute(_text("SET LOCAL app.allow_ledger_purge = 'on'"))
 
         for a in (await db.scalars(
             select(AuditLog).where(AuditLog.actor_id.in_(user_ids))

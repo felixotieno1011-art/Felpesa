@@ -216,3 +216,20 @@ async def test_withdrawal_daily_limit(client: AsyncClient, monkeypatch):
     r = await client.post("/withdrawals", headers=_tx_headers(token, "2468"),
                           json={"amount": "30.0000", "currency": "KES"})
     assert r.status_code == 422 and "Daily" in r.text, r.text
+
+
+async def test_ledger_entries_cannot_be_updated_or_deleted(client: AsyncClient):
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    _, b_wallet, token = await _setup(client, "+254799900460", "+254799900461")
+    assert (await _set(client, token, "2468")).status_code == 200
+    r = await client.post("/transfers", headers=_tx_headers(token, "2468"), json=_transfer_body(b_wallet))
+    assert r.status_code == 201, r.text
+    for stmt in ("UPDATE ledger_entries SET amount = amount + 1",
+                 "DELETE FROM ledger_entries"):
+        async with SessionLocal() as db:
+            with pytest.raises(DBAPIError):
+                await db.execute(text(stmt))
+                await db.commit()
