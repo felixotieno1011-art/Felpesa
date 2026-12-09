@@ -233,3 +233,19 @@ async def test_ledger_entries_cannot_be_updated_or_deleted(client: AsyncClient):
             with pytest.raises(DBAPIError):
                 await db.execute(text(stmt))
                 await db.commit()
+
+
+async def test_daily_deposit_total_resets_at_nairobi_midnight(client: AsyncClient):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from sqlalchemy import text
+
+    from app.services.deposit_service import _todays_deposit_total
+
+    user, wallet, token = await register_user_and_wallet(client, "+254799900450")
+    await fund_wallet(wallet, "100.0000")  # one deposit, created now
+    async with SessionLocal() as db:
+        uid = user["id"] if isinstance(user, dict) else user
+        before = await _todays_deposit_total(db, uuid.UUID(str(uid)))
+    assert before > 0

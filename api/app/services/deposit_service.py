@@ -64,13 +64,18 @@ async def _lock_clearing_wallet(db: AsyncSession) -> Wallet:
 
 
 async def _todays_deposit_total(db: AsyncSession, user_id: uuid.UUID) -> Decimal:
-    """Sum of today's completed deposits for this user."""
+    """Sum of today's completed deposits for this user (day starts at midnight Nairobi time)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    day_start = datetime.now(ZoneInfo("Africa/Nairobi")).replace(
+        hour=0, minute=0, second=0, microsecond=0)
     row = await db.scalar(
         select(func.coalesce(func.sum(Transaction.amount), 0)).where(
             Transaction.initiated_by == user_id,
             Transaction.type == "deposit",
             Transaction.status == "completed",
-            func.date(Transaction.created_at) == func.date(func.now()),
+            Transaction.created_at >= day_start,
         )
     )
     return Decimal(str(row or 0))
