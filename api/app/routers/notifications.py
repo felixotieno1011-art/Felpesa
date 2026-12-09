@@ -8,7 +8,7 @@ from app.core import live
 from app.core.redis import get_redis_client
 from sqlalchemy import func, select, update
 
-from app.deps import CurrentUser, SessionDep
+from app.deps import CurrentUser, SessionDep, SessionIdDep
 from app.models import Notification
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -44,7 +44,7 @@ async def list_notifications(
 
 
 @router.get("/stream")
-async def stream(request: Request, user: CurrentUser) -> StreamingResponse:
+async def stream(request: Request, user: CurrentUser, sid: SessionIdDep) -> StreamingResponse:
     uid = user.id
 
     async def gen():
@@ -54,6 +54,8 @@ async def stream(request: Request, user: CurrentUser) -> StreamingResponse:
             yield "retry: 3000\n\n"
             yield "data: connected\n\n"
             while not await request.is_disconnected():
+                if sid and await get_redis_client().exists(f"revoked:sid:{sid}"):
+                    break  # session revoked: end the stream, the client will refresh or log out
                 m = await ps.get_message(ignore_subscribe_messages=True, timeout=15)
                 yield ": ping\n\n" if m is None else "data: refresh\n\n"
         finally:
