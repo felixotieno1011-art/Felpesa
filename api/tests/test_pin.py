@@ -249,3 +249,21 @@ async def test_daily_deposit_total_resets_at_nairobi_midnight(client: AsyncClien
         uid = user["id"] if isinstance(user, dict) else user
         before = await _todays_deposit_total(db, uuid.UUID(str(uid)))
     assert before > 0
+
+
+async def test_audit_records_ip_and_user_agent(client: AsyncClient):
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+
+    _, _, token = await register_user_and_wallet(client, "+254799900440")
+    r = await client.post("/pin", headers={**_bearer(token), "User-Agent": "AuditTest/1"},
+                          json={"pin": "2468", "old_pin": None})
+    assert r.status_code == 200, r.text
+    async with SessionLocal() as db:
+        row = (await db.scalars(
+            select(AuditLog).where(AuditLog.action == "pin.set")
+            .order_by(AuditLog.created_at.desc()).limit(1))).first()
+    assert row is not None
+    assert row.user_agent == "AuditTest/1"
+    assert row.ip_address  # whatever the test client reports, not null

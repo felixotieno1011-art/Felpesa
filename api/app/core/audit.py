@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AuditLog
 
 
+from app.core import request_ctx
+
+
 async def audit(
     db: AsyncSession,
     *,
@@ -37,7 +40,7 @@ async def audit(
             entity_type=entity_type,
             entity_id=entity_id,
             metadata_json=metadata or {},
-            ip_address=ip_address,
-            user_agent=user_agent,
+            ip_address=ip_address or request_ctx.ip.get(),
+            user_agent=user_agent or request_ctx.user_agent.get(),
         )
     )

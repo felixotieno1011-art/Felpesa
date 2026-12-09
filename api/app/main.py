@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from app.core.config import get_settings
+from app.core.request_ctx import RequestContextMiddleware
 from app.services.idempotency import IdempotencyConflict
 from app.core.db import engine
 from app.core.redis import close_redis, get_redis_client
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app.add_middleware(RequestContextMiddleware)
 
 @app.exception_handler(IdempotencyConflict)
 async def _idempotency_conflict(request, exc):
