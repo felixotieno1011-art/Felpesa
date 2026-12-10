@@ -42,7 +42,6 @@ async def create_deposit(
     wallet = await wallet_service.get_wallet_for_user(db, user_id=user.id)
     if wallet is None:
         raise HTTPException(404, "Wallet not found")
-    from decimal import Decimal
     try:
         txn = await deposit_service.deposit(
             db,
@@ -73,7 +72,6 @@ async def create_withdrawal(
     if wallet is None:
         raise HTTPException(404, "Wallet not found")
     from datetime import datetime
-    from decimal import Decimal as _D
     from zoneinfo import ZoneInfo
 
     from sqlalchemy import func, select
@@ -96,7 +94,7 @@ async def create_withdrawal(
                 Transaction.initiated_by == user.id, Transaction.type == "withdrawal",
                 Transaction.status.in_(("pending", "completed")),
                 Transaction.created_at >= day_start))
-        if _D(str(used)) + _D(str(payload.amount)) > _D(cfg.withdrawal_daily_limit):
+        if Decimal(str(used)) + Decimal(str(payload.amount)) > Decimal(cfg.withdrawal_daily_limit):
             raise HTTPException(422, "Daily withdrawal limit reached")
     if get_settings().withdrawal_mode == "provider":
         from app.payments.interfaces import PaymentProvider
@@ -121,7 +119,6 @@ async def create_withdrawal(
         except deposit_service.WithdrawalError as e:
             raise HTTPException(422, str(e))
         return TransactionOut.model_validate(txn)
-    from decimal import Decimal
     try:
         txn = await deposit_service.withdraw(
             db,
