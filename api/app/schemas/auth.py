@@ -9,7 +9,14 @@ PHONE_RE = re.compile(r"^\+[1-9]\d{9,14}$")
 class RegisterRequest(BaseModel):
     phone: str = Field(..., description="E.164 format, e.g. +254712345678")
     full_name: str = Field(..., min_length=2, max_length=100)
-    password: str = Field(..., min_length=8, max_length=128)
+    password: str = Field(..., min_length=8, max_length=72)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode()) > 72:
+            raise ValueError("Password must be at most 72 bytes")
+        return v
 
     @field_validator("phone")
     @classmethod

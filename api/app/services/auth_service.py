@@ -69,6 +69,9 @@ async def register_user(
     return user, wallet
 
 
+_DUMMY_HASH = hash_password("timing-equalizer-not-a-real-password")
+
+
 async def authenticate_user(
     db: AsyncSession,
     *,
@@ -78,7 +81,11 @@ async def authenticate_user(
     user_agent: str | None = None,
 ) -> User:
     user = await db.scalar(select(User).where(User.phone == phone))
-    if user is None or not verify_password(password, user.password_hash):
+    if user is None:
+        # Spend the same time as a real check, so response time doesn't reveal registered phones.
+        verify_password(password, _DUMMY_HASH)
+        raise InvalidCredentials
+    if not verify_password(password, user.password_hash):
         raise InvalidCredentials
     if not user.is_active:
         raise InvalidCredentials
