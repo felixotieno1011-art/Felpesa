@@ -64,6 +64,10 @@ async def login(
             db, phone=payload.phone, password=payload.password
         )
     except auth_service.InvalidCredentials:
+        from app.core.audit import audit
+        await audit(db, actor_id=None, action="auth.login_failed",
+                    entity_type="user", metadata={"phone_last4": payload.phone[-4:]})
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
