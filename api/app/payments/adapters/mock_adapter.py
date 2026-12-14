@@ -28,6 +28,3 @@ class MockProvider(PaymentProvider):
 
     async def query_payout(self, reference: str) -> str:
         return MockProvider.payout_status
-
-    async def query_payout(self, reference: str) -> str:
-        return MockProvider.payout_status
